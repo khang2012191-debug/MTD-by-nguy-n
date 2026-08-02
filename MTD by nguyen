@@ -1,0 +1,1157 @@
+-- =====================================================
+-- MTD VIP HUB - Loading & Intro
+-- =====================================================
+print([[
+  __  __ _____ ____    __     ___ ____  _   _ _   _ ____  
+ |  \/  |_   _|  _ \   \ \   / (_)  _ \| | | | | | | __ ) 
+ | |\/| | | | | | | |   \ \ / /| | |_) | |_| | | | |  _ \ 
+ | |  | | | | | |_| |    \ V / | |  __/|  _  | |_| | |_) |
+ |_|  |_| |_| |____/      \_/  |_|_|   |_| |_|\___/|____/ 
+]])
+
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "MTD_Intro"
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = CoreGui
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(1, 0, 1, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Frame.BackgroundTransparency = 0
+Frame.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 100)
+Title.Position = UDim2.new(0, 0, 0.4, -50)
+Title.BackgroundTransparency = 1
+Title.Text = "MTD SUPER VIP"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 45
+Title.Font = Enum.Font.GothamBold
+Title.TextTransparency = 0
+Title.Parent = Frame
+
+local Subtitle = Instance.new("TextLabel")
+Subtitle.Size = UDim2.new(1, 0, 0, 50)
+Subtitle.Position = UDim2.new(0, 0, 0.4, 20)
+Subtitle.BackgroundTransparency = 1
+Subtitle.Text = "Loading script, please wait..."
+Subtitle.TextColor3 = Color3.fromRGB(170, 170, 170)
+Subtitle.TextSize = 18
+Subtitle.Font = Enum.Font.Gotham
+Subtitle.TextTransparency = 0
+Subtitle.Parent = Frame
+
+-- Lưỡi liềm chém ngang (Slash Effect)
+local Slash = Instance.new("Frame")
+Slash.Size = UDim2.new(0, 0, 0, 6)
+Slash.Position = UDim2.new(-0.5, 0, 0.45, 0)
+Slash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+Slash.BorderSizePixel = 0
+Slash.Parent = Frame
+
+local UICorner = Instance.new("UICorner")
+UICorner.CornerRadius = UDim.new(1, 0)
+UICorner.Parent = Slash
+
+-- Hiệu ứng đổi màu cầu vồng liên tục trong 3 giây
+local rainbowConn
+local tickCount = 0
+rainbowConn = RunService.RenderStepped:Connect(function(dt)
+    tickCount = tickCount + dt * 2
+    local hue = tickCount % 1
+    local color = Color3.fromHSV(hue, 1, 1)
+    Title.TextColor3 = color
+    Slash.BackgroundColor3 = color
+end)
+
+-- Chạy hiệu ứng chém ngang đúng vào khoảnh khắc cuối (khoảng giây thứ 2 đến 3)
+task.wait(2.0)
+local slashTween = TweenService:Create(Slash, TweenInfo.new(0.5, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), {
+    Size = UDim2.new(2, 0, 0, 8),
+    Position = UDim2.new(-0.5, 0, 0.45, 0)
+})
+slashTween:Play()
+
+task.wait(1.0) -- Tổng cộng đúng 3 giây cho đoạn intro
+
+-- Ngắt đổi màu cầu vồng
+if rainbowConn then
+    rainbowConn:Disconnect()
+end
+
+-- Biến mất trong 1 giây tiếp theo
+local fadeOutInfo = TweenInfo.new(1.0, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+TweenService:Create(Title, fadeOutInfo, {TextTransparency = 1}):Play()
+TweenService:Create(Subtitle, fadeOutInfo, {TextTransparency = 1}):Play()
+TweenService:Create(Slash, fadeOutInfo, {BackgroundTransparency = 1}):Play()
+TweenService:Create(Frame, fadeOutInfo, {BackgroundTransparency = 1}):Play()
+
+task.wait(1.0)
+ScreenGui:Destroy()
+
+-- =====================================================
+-- Services Initialization
+-- =====================================================
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+
+local LocalPlayer = Players.LocalPlayer
+local CE = ReplicatedStorage:WaitForChild("CharacterEvents", 10)
+local StruggleEvent = CE and CE:WaitForChild("Struggle")
+local GrabEvents = ReplicatedStorage:FindFirstChild("GrabEvents")
+
+-- =====================================================
+-- Global Variables
+-- =====================================================
+local arkadiaBlobKickActive = false
+local arkadia_adjX, arkadia_adjY, arkadia_adjZ = 0, 150, 0
+local arkadia_adjSpeed = 0.2
+local arkadia_adjRadius = 15
+
+local antiGucciConnection
+local safePosition
+local restoreFrames = 0
+local autoGucciActive = false
+
+local antiGucciConnectionTrain
+local safePositionTrain
+local restoreFramesTrain = 0
+local autoGucciActiveTrain = false
+
+local paintPartsBackup = {}
+local paintConnections = {}
+
+local autoStruggleConn = nil
+local antiBlob1T = false
+local antiExplodeT = false
+local hookBurnConn
+local antiVoidConn
+local VOID_THRESHOLD = -50
+local SAFE_HEIGHT = 100
+
+local GodMode = { isRunning = false }
+
+local createGrabLineCopy, extendGrabLineCopy
+if GrabEvents then
+    local originalCreate = GrabEvents:FindFirstChild("CreateGrabLine")
+    local originalExtend = GrabEvents:FindFirstChild("ExtendGrabLine")
+    if originalCreate then createGrabLineCopy = originalCreate:Clone() end
+    if originalExtend then extendGrabLineCopy = originalExtend:Clone() end
+end
+
+-- =====================================================
+-- Helper & Core Defense Functions
+-- =====================================================
+local function notify(title, content, duration)
+    pcall(function()
+        if Rayfield then
+            Rayfield:Notify({
+                Title = title or "Notification",
+                Content = content or "",
+                Duration = duration or 5,
+                Image = 4483362458
+            })
+        else
+            StarterGui:SetCore("SendNotification", {
+                Title = title or "Notification",
+                Text = content or "",
+                Duration = duration or 5
+            })
+        end
+    end)
+end
+
+local function GetTargetablePlayerNames()
+    local names = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(names, player.Name)
+        end
+    end
+    table.sort(names, function(a, b) return a:lower() < b:lower() end)
+    return names
+end
+
+-- Anti-Paint Core
+local function deleteAllPaintParts()
+    for _, obj in ipairs(Workspace:GetDescendants()) do
+        if obj:IsA("BasePart") and obj.Name == "PaintPlayerPart" then
+            local clone = obj:Clone()
+            clone.Archivable = true
+            paintPartsBackup[obj:GetDebugId()] = {
+                clone = clone,
+                parent = obj.Parent
+            }
+            obj:Destroy()
+        end
+    end
+end
+
+local function restorePaintParts()
+    for _, data in pairs(paintPartsBackup) do
+        if data.clone and data.parent then
+            data.clone.Parent = data.parent
+        end
+    end
+    paintPartsBackup = {}
+end
+
+local function watchNewPaintParts()
+    table.insert(paintConnections, Workspace.DescendantAdded:Connect(function(obj)
+        if obj:IsA("BasePart") and obj.Name == "PaintPlayerPart" then
+            task.defer(function()
+                if obj and obj.Parent then
+                    local clone = obj:Clone()
+                    clone.Archivable = true
+                    paintPartsBackup[obj:GetDebugId()] = {
+                        clone = clone,
+                        parent = obj.Parent
+                    }
+                    obj:Destroy()
+                end
+            end)
+        end
+    end))
+end
+
+local function disconnectWatchers()
+    for _, conn in ipairs(paintConnections) do
+        if conn.Connected then conn:Disconnect() end
+    end
+    paintConnections = {}
+end
+
+local function setTouchQuery(state)
+    local char = Workspace:FindFirstChild(LocalPlayer.Name)
+    if not char then return end
+    for _, v in ipairs(char:GetChildren()) do
+        if v:IsA("Part") or v:IsA("BasePart") then
+            v.CanTouch = state
+            v.CanQuery = state
+        end
+    end
+end
+
+-- Anti Gucci (Blobman) Logic
+local function spawnBlobmanForGucci()
+    local args = {
+        [1] = "CreatureBlobman",
+        [2] = CFrame.new(0, 5000000, 0),
+        [3] = Vector3.new(0, 60, 0)
+    }
+    pcall(function()
+        ReplicatedStorage.MenuToys.SpawnToyRemoteFunction:InvokeServer(unpack(args))
+    end)
+    local folder = Workspace:WaitForChild(LocalPlayer.Name .. "SpawnedInToys", 5)
+    if folder and folder:FindFirstChild("CreatureBlobman") then
+        local blob = folder.CreatureBlobman
+        if blob:FindFirstChild("Head") then
+            blob.Head.CFrame = CFrame.new(0, 50000, 0)
+            blob.Head.Anchored = true
+        end
+    end
+end
+
+local function startAntiGucci()
+    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local humanoid = character:WaitForChild("Humanoid")
+    local rootPart = character:WaitForChild("HumanoidRootPart")
+    safePosition = rootPart.Position
+    local folder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+    local blob = folder and folder:FindFirstChild("CreatureBlobman")
+    local seat = blob and blob:FindFirstChild("VehicleSeat")
+    if not blob then
+        spawnBlobmanForGucci()
+        task.wait(1)
+        folder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+        blob = folder and folder:FindFirstChild("CreatureBlobman")
+        seat = blob and blob:FindFirstChild("VehicleSeat")
+    end
+    if seat and seat:IsA("VehicleSeat") then
+        rootPart.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+        seat:Sit(humanoid)
+    end
+    humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
+        if humanoid.Jump and humanoid.Sit then
+            restoreFrames = 15
+            safePosition = rootPart.Position
+        end
+    end)
+    if antiGucciConnection then antiGucciConnection:Disconnect() end
+    antiGucciConnection = RunService.Heartbeat:Connect(function()
+        if not rootPart or not humanoid then return end
+        pcall(function()
+            ReplicatedStorage.CharacterEvents.RagdollRemote:FireServer(rootPart, 0)
+        end)
+        if restoreFrames > 0 then
+            rootPart.CFrame = CFrame.new(safePosition)
+            restoreFrames = restoreFrames - 1
+        end
+    end)
+    task.spawn(function()
+        while humanoid.Sit do task.wait(1) end
+        task.wait(0.5)
+        rootPart.CFrame = CFrame.new(safePosition)
+    end)
+end
+
+local function stopAntiGucci()
+    if antiGucciConnection then
+        antiGucciConnection:Disconnect()
+        antiGucciConnection = nil
+    end
+    local blobFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+    if blobFolder and blobFolder:FindFirstChild("CreatureBlobman") then
+        blobFolder.CreatureBlobman:Destroy()
+    end
+end
+
+-- Anti Gucci (Train) Logic
+local function startAntiGucciTrain()
+    local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local humanoid = character:WaitForChild("Humanoid")
+    local rootPart = character:WaitForChild("HumanoidRootPart")
+    safePositionTrain = rootPart.Position
+    local folder = workspace.Map.AlwaysHereTweenedObjects
+    local train = folder and folder:FindFirstChild("Train")
+    local seat
+    if train then
+        for _, d in ipairs(train:GetDescendants()) do
+            if d:IsA("Seat") then
+                seat = d
+                break
+            end
+        end
+    end
+    if seat then
+        rootPart.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+        seat:Sit(humanoid)
+    end
+    humanoid:GetPropertyChangedSignal("Jump"):Connect(function()
+        if humanoid.Jump and humanoid.Sit then
+            restoreFramesTrain = 15
+            safePositionTrain = rootPart.Position
+        end
+    end)
+    if antiGucciConnectionTrain then antiGucciConnectionTrain:Disconnect() end
+    antiGucciConnectionTrain = RunService.Heartbeat:Connect(function()
+        if not rootPart or not humanoid then return end
+        pcall(function()
+            ReplicatedStorage.CharacterEvents.RagdollRemote:FireServer(rootPart, 0)
+        end)
+        if restoreFramesTrain > 0 then
+            rootPart.CFrame = CFrame.new(safePositionTrain)
+            restoreFramesTrain = restoreFramesTrain - 1
+        end
+    end)
+    task.spawn(function()
+        while humanoid.Sit do task.wait(1) end
+        task.wait(0.5)
+        rootPart.CFrame = CFrame.new(safePositionTrain)
+    end)
+end
+
+local function stopAntiGucciTrain()
+    if antiGucciConnectionTrain then
+        antiGucciConnectionTrain:Disconnect()
+        antiGucciConnectionTrain = nil
+    end
+end
+
+-- Anti Blobman Protection
+local function antiBlob1F()
+    antiBlob1T = true
+    Workspace.DescendantAdded:Connect(function(toy)
+        if toy.Name == "CreatureBlobman" and antiBlob1T then
+            local myToys = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+            if not (myToys and toy:IsDescendantOf(myToys)) then
+                if toy:FindFirstChild("LeftDetector") then toy.LeftDetector:Destroy() end
+                if toy:FindFirstChild("RightDetector") then toy.RightDetector:Destroy() end
+            end
+        end
+    end)
+end
+
+local function antiExplodeF()
+    antiExplodeT = true
+    local char = LocalPlayer.Character
+    if not char then return end
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    Workspace.ChildAdded:Connect(function(model)
+        if model.Name == "Part" and antiExplodeT then
+            local mag = (model.Position - hrp.Position).Magnitude
+            if mag <= 20 then
+                hrp.Anchored = true
+                task.wait(0.01)
+                if char:FindFirstChild("Right Arm") and char["Right Arm"]:FindFirstChild("RagdollLimbPart") then
+                    while char["Right Arm"].RagdollLimbPart.CanCollide do task.wait(0.001) end
+                end
+                hrp.Anchored = false
+            end
+        end
+    end)
+end
+
+local function hookBurn(char)
+    if not char then return end
+    local hum = char:WaitForChild("Humanoid")
+    local hrp = char:WaitForChild("HumanoidRootPart")
+    char.PrimaryPart = hrp
+    if hookBurnConn then hookBurnConn:Disconnect() end
+    
+    if hum:FindFirstChild("FireDebounce") then
+        hookBurnConn = hum.FireDebounce.Changed:Connect(function(isBurning)
+            if isBurning then
+                local oldCF = hrp.CFrame
+                local plots = Workspace:FindFirstChild("Plots")
+                if plots and plots:FindFirstChild("Plot2") then
+                    local plot2 = plots.Plot2
+                    local barrier = plot2:FindFirstChild("Barrier")
+                    local pb = barrier and barrier:FindFirstChild("PlotBarrier")
+                    if pb and pb:IsA("BasePart") then
+                        local safeCF = pb.CFrame * CFrame.new(0, 6, 0)
+                        char:SetPrimaryPartCFrame(safeCF)
+                        task.wait(0.3)
+                        local firePart = char:FindFirstChild("FirePlayerPart", true)
+                        if firePart then
+                            for _, obj in ipairs(firePart:GetChildren()) do
+                                if obj:IsA("Sound") then obj:Stop() end
+                                if obj:IsA("Light") or obj:IsA("ParticleEmitter") then obj.Enabled = false end
+                            end
+                            if firePart:FindFirstChild("CanBurn") then firePart.CanBurn.Value = false end
+                            if hum:FindFirstChild("FireDebounce") then hum.FireDebounce.Value = false end
+                        end
+                        task.wait(0.6)
+                        if char and char.PrimaryPart then
+                            char:SetPrimaryPartCFrame(oldCF)
+                        end
+                    end
+                end
+            end
+        end)
+    end
+end
+
+-- God Mode Functions
+local function startGodMode()
+    GodMode.isRunning = true
+    Workspace.FallenPartsDestroyHeight = 0 / 0
+    task.spawn(function()
+        local char = LocalPlayer.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        local orig = root and root.CFrame or CFrame.new()
+        while GodMode.isRunning do
+            if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+                LocalPlayer.Character.HumanoidRootPart.CFrame = orig + Vector3.new(math.cos(tick()*12)*10000, -10000, math.sin(tick()*12)*10000)
+            end
+            RunService.RenderStepped:Wait()
+        end
+        if LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            LocalPlayer.Character.HumanoidRootPart.CFrame = orig
+        end
+        Workspace.FallenPartsDestroyHeight = -100
+    end)
+end
+
+local function stopGodMode()
+    GodMode.isRunning = false
+end
+
+-- =====================================================
+-- Blobman Core Functions (Combat)
+-- =====================================================
+local function Arkadia_GetMyToysFolder()
+    return Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+end
+
+local function Arkadia_GetBlobman()
+    local folder = Arkadia_GetMyToysFolder()
+    return folder and folder:FindFirstChild("CreatureBlobman")
+end
+
+local function Arkadia_SpawnBlobman()
+    local char = LocalPlayer.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+    local spawnCF = root.CFrame * CFrame.new(0, 0, -5)
+    
+    local menuToys = ReplicatedStorage:FindFirstChild("MenuToys")
+    if menuToys and menuToys:FindFirstChild("SpawnToyRemoteFunction") then
+        menuToys.SpawnToyRemoteFunction:InvokeServer("CreatureBlobman", spawnCF, Vector3.new(0, 90, 0))
+    end
+end
+
+local function Arkadia_DestroyBlobman()
+    local blob = Arkadia_GetBlobman()
+    if blob then
+        local menuToys = ReplicatedStorage:FindFirstChild("MenuToys")
+        if menuToys and menuToys:FindFirstChild("DestroyToy") then
+            menuToys.DestroyToy:FireServer(blob)
+        end
+    end
+end
+
+-- =====================================================
+-- FIX SPAM KICK LOOP (Đã FIX lỗi trượt Grab khi xoay)
+-- =====================================================
+local function Arkadia_BlobSpamKickLoop(targetName)
+    local initialTargetPos = nil
+    local hasCaptured = false
+    local angle = 0
+    
+    while arkadiaBlobKickActive do
+        local currentTarget = Players:FindFirstChild(targetName)
+        local blob = Arkadia_GetBlobman()
+        local char = LocalPlayer.Character
+        local hum = char and char:FindFirstChild("Humanoid")
+
+        if not blob then
+            Arkadia_SpawnBlobman()
+            hasCaptured = false
+            task.wait(0.5)
+            continue
+        end
+
+        local seat = blob:FindFirstChildOfClass("VehicleSeat") or blob:FindFirstChildOfClass("Seat")
+        if seat and hum and hum.SeatPart ~= seat then
+            seat:Sit(hum)
+        end
+
+        local tChar = currentTarget and currentTarget.Character
+        local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
+        local tHum = tChar and tChar:FindFirstChild("Humanoid")
+        local blobRoot = blob:FindFirstChild("HumanoidRootPart") or blob.PrimaryPart
+
+        if tRoot and tHum and tHum.Health > 0 and blobRoot then
+            if not initialTargetPos then
+                initialTargetPos = tRoot.Position
+            end
+
+            local centerPoint = initialTargetPos + Vector3.new(arkadia_adjX, arkadia_adjY, arkadia_adjZ)
+
+            angle = angle + arkadia_adjSpeed 
+            local offsetX = math.cos(angle) * arkadia_adjRadius
+            local offsetZ = math.sin(angle) * arkadia_adjRadius
+            local myNewPos = centerPoint + Vector3.new(offsetX, 0, offsetZ)
+
+            blobRoot.CFrame = CFrame.new(myNewPos, centerPoint)
+
+            pcall(function()
+                local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
+                local det = blob:FindFirstChild("RightDetector") or blob:FindFirstChild("LeftDetector")
+                local weld = det and (det:FindFirstChild("RightWeld") or det:FindFirstChild("LeftWeld") or det:FindFirstChildWhichIsA("Weld"))
+
+                if scriptObj and det and weld then
+                    tRoot.CFrame = det.CFrame
+                    
+                    if GrabEvents and GrabEvents:FindFirstChild("SetNetworkOwner") then
+                        GrabEvents.SetNetworkOwner:FireServer(tRoot, tRoot.CFrame)
+                    end
+                    
+                    scriptObj.CreatureGrab:FireServer(det, tRoot, weld)
+                    
+                    task.wait(0.03)
+                    
+                    if scriptObj:FindFirstChild("CreatureRelease") then
+                        scriptObj.CreatureRelease:FireServer(weld)
+                    end
+                end
+            end)
+        else
+            initialTargetPos = nil
+            hasCaptured = false
+        end
+        RunService.RenderStepped:Wait()
+    end
+    Arkadia_DestroyBlobman()
+end
+
+local function ExecuteBlobKill(targetName)
+    local target = Players:FindFirstChild(targetName)
+    if not target or not target.Character then return end
+    local tRoot = target.Character:FindFirstChild("HumanoidRootPart")
+    if not tRoot then return end
+
+    local blob = Arkadia_GetBlobman()
+    if not blob then
+        Arkadia_SpawnBlobman()
+        task.wait(0.5)
+        blob = Arkadia_GetBlobman()
+    end
+    if not blob then return end
+
+    local blobRoot = blob.PrimaryPart or blob:FindFirstChild("HumanoidRootPart")
+    local scriptObj = blob:FindFirstChild("BlobmanSeatAndOwnerScript")
+    
+    if blobRoot and scriptObj then
+        blobRoot.CFrame = tRoot.CFrame
+        task.wait(0.1)
+        pcall(function()
+            local det = blob:FindFirstChild("RightDetector") or blob:FindFirstChild("LeftDetector")
+            local weld = det and (det:FindFirstChild("RightWeld") or det:FindFirstChild("LeftWeld") or det:FindFirstChildWhichIsA("Weld"))
+            if det and weld then
+                scriptObj.CreatureGrab:FireServer(det, tRoot, weld)
+            end
+        end)
+        task.wait(0.2)
+        tRoot.CFrame = CFrame.new(0, -500, 0)
+        blobRoot.CFrame = CFrame.new(0, -500, 0)
+    end
+end
+
+local isActiveKickAll = false
+local playerStatusKickAll = {}
+
+local function GetAllPlayersKickAll()
+    local players = {}
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer then
+            table.insert(players, player)
+        end
+    end
+    return players
+end
+
+-- =====================================================
+-- BẢN GỐC KICK ALL + TÍCH HỢP BREAK PLOT (Phá rào cản/Plot khi kéo người)
+-- =====================================================
+local function ExecuteBlobmanKickAll()
+    if isActiveKickAll then return end
+    isActiveKickAll = true
+    local allPlayers = GetAllPlayersKickAll()
+    if #allPlayers == 0 then
+        notify("Kick All Status", "No valid targets found.", 3)
+        isActiveKickAll = false
+        return
+    end
+    
+    -- [BREAK PLOT]: Tự động quét và vô hiệu hóa/xóa rào cản Plot của tất cả nhà để không bị kẹt
+    pcall(function()
+        local plotsFolder = Workspace:FindFirstChild("Plots")
+        if plotsFolder then
+            for _, plot in ipairs(plotsFolder:GetChildren()) do
+                local barrier = plot:FindFirstChild("Barrier")
+                if barrier then
+                    for _, part in ipairs(barrier:GetDescendants()) do
+                        if part:IsA("BasePart") then
+                            part.CanCollide = false
+                            part.Transparency = 1
+                        end
+                    end
+                end
+            end
+        end
+    end)
+
+    for _, targetPlayer in ipairs(allPlayers) do
+        playerStatusKickAll[targetPlayer.UserId] = "Targeting"
+    end
+    local char = LocalPlayer.Character
+    local rootPart = char and char:FindFirstChild("HumanoidRootPart")
+    if rootPart then
+        local spawnPos = rootPart.CFrame * CFrame.new(0, 0, -5)
+        pcall(function()
+            ReplicatedStorage.MenuToys.SpawnToyRemoteFunction:InvokeServer("CreatureBlobman", spawnPos, Vector3.new(0, 127, 0))
+        end)
+    end
+    task.wait(0.5)
+    local toyFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+    local currentBlob = toyFolder and toyFolder:FindFirstChild("CreatureBlobman")
+    if not currentBlob then
+        isActiveKickAll = false
+        return
+    end
+    local vehicleSeat = currentBlob:FindFirstChild("VehicleSeat")
+    if vehicleSeat and LocalPlayer.Character then
+        pcall(function()
+            vehicleSeat:Sit(LocalPlayer.Character:FindFirstChildOfClass("Humanoid"))
+        end)
+    end
+    task.wait(0.3)
+    local myRoot = rootPart
+    if not myRoot then
+        isActiveKickAll = false
+        return
+    end
+    for _, targetPlayer in ipairs(allPlayers) do
+        local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if targetRoot then
+            myRoot.CFrame = targetRoot.CFrame
+            task.wait(0.02)
+
+            for i = 1, 3 do
+                pcall(function()
+                    currentBlob.BlobmanSeatAndOwnerScript.CreatureGrab:FireServer(
+                        currentBlob.LeftDetector, targetRoot, currentBlob.LeftDetector.LeftWeld
+                    )
+                    currentBlob.BlobmanSeatAndOwnerScript.CreatureRelease:FireServer(currentBlob.LeftDetector.LeftWeld)
+                end)
+                if i < 3 then task.wait(0.08) end
+            end
+        end
+    end
+    myRoot.CFrame = CFrame.new(0, 100, 0)
+    task.wait(0.1)
+    local radius = 15
+    for i, targetPlayer in ipairs(allPlayers) do
+        local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if targetRoot then
+            local angle = math.rad((i - 1) * (360 / #allPlayers))
+            local x = radius * math.cos(angle)
+            local z = radius * math.sin(angle)
+            targetRoot.CFrame = CFrame.new(x, 110, z)
+        end
+    end
+    task.wait(0.1)
+    for _ = 1, 2 do
+        for _, targetPlayer in ipairs(allPlayers) do
+            local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+            if targetRoot then
+                task.spawn(function()
+                    pcall(function()
+                        ReplicatedStorage.GrabEvents.SetNetworkOwner:FireServer(targetRoot, CFrame.new(targetRoot.Position))
+                        ReplicatedStorage.GrabEvents.DestroyGrabLine:FireServer(targetRoot)
+                    end)
+                end)
+            end
+        end
+        task.wait(0.1)
+    end
+    task.wait(0.3)
+    for _, targetPlayer in ipairs(allPlayers) do
+        local targetRoot = targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart")
+        if targetRoot then
+            task.spawn(function()
+                pcall(function()
+                    currentBlob.BlobmanSeatAndOwnerScript.CreatureGrab:FireServer(
+                        currentBlob.LeftDetector, targetRoot, currentBlob.LeftDetector.LeftWeld
+                    )
+                    currentBlob.BlobmanSeatAndOwnerScript.CreatureGrab:FireServer(
+                        currentBlob.RightDetector, targetRoot, currentBlob.RightDetector.RightWeld
+                    )
+                end)
+            end)
+        end
+    end
+    task.wait(0.1)
+    for _, targetPlayer in ipairs(allPlayers) do
+        if targetPlayer and targetPlayer.Parent == Players then
+            playerStatusKickAll[targetPlayer.UserId] = "Kicked"
+        end
+    end
+    myRoot.CFrame = CFrame.new(0, -50000, 0)
+    for _, part in ipairs(currentBlob:GetDescendants()) do
+        if part:IsA("BasePart") then pcall(function() part.Anchored = false end) end
+    end
+    task.wait(1)
+    isActiveKickAll = false
+end
+
+-- =====================================================
+-- Rayfield UI Setup & Window Creation
+-- =====================================================
+getgenv().RayfieldTheme = {
+    TextColor = Color3.fromRGB(240, 230, 255),
+    Background = Color3.fromRGB(12, 10, 25),
+    Topbar = Color3.fromRGB(20, 15, 40),
+    Title = Color3.fromRGB(255, 255, 255),
+    Accent = Color3.fromRGB(160, 32, 240),
+    Border = Color3.fromRGB(138, 43, 226),
+    UnselectedTab = Color3.fromRGB(150, 130, 180),
+}
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "MTD VIP HUB",
+   LoadingTitle = "MTD VIP HUB Loaded",
+   LoadingSubtitle = "by MTD Clan",
+   ConfigurationSaving = { Enabled = false },
+   Discord = { Enabled = false },
+   KeySystem = false,
+   ToggleUIKeyBind = Enum.KeyCode.RightControl,
+   Theme = "Default"
+})
+
+-- Tùy chỉnh thêm giao diện Thiên hà & Viền tím cho Rayfield UI (bao gồm đổi chữ "Show Rayfield" thành "MENU VIP")
+task.spawn(function()
+    while true do
+        task.wait(0.3)
+        pcall(function()
+            for _, gui in ipairs(CoreGui:GetDescendants()) do
+                if gui:IsA("TextLabel") or gui:IsA("TextButton") then
+                    if gui.Text == "Show Rayfield" then
+                        gui.Text = "MENU VIP"
+                    end
+                end
+                
+                if gui:IsA("Frame") or gui:IsA("ScrollingFrame") then
+                    if gui.BackgroundColor3.R < 0.2 and gui.BackgroundColor3.G < 0.2 and gui.BackgroundColor3.B < 0.3 then
+                        gui.BackgroundColor3 = Color3.fromRGB(15, 10, 30)
+                    end
+                end
+
+                if gui:IsA("UIStroke") then
+                    gui.Color = Color3.fromRGB(140, 40, 255)
+                    gui.Thickness = 1.5
+                end
+            end
+        end)
+    end
+end)
+
+-- =====================================================
+-- UI TABS DEFINITION
+-- =====================================================
+local CombatTab = Window:CreateTab("Combat / Kick", 4483362458)
+local GodTab = Window:CreateTab("God Mode", 4483362458)
+local AntiGrabTab = Window:CreateTab("Anti Grab", 4483362458)
+local AntiHazardsTab = Window:CreateTab("Anti Hazards & Gucci", 4483362458)
+local AntiPaintBlobTab = Window:CreateTab("Anti Paint & Blob", 4483362458)
+
+-- ================= TAB 1: COMBAT / KICK =================
+local SelectedPlayerName = ""
+local TargetDropdown = CombatTab:CreateDropdown({
+   Name = "Select Target Player",
+   Options = GetTargetablePlayerNames(),
+   CurrentOption = "",
+   Callback = function(Option)
+       SelectedPlayerName = Option[1] or Option or ""
+   end,
+})
+
+CombatTab:CreateButton({
+   Name = "Refresh Player List",
+   Callback = function()
+       TargetDropdown:Refresh(GetTargetablePlayerNames())
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "Kick Height (Độ cao lên trời)",
+   Range = {50, 1000},
+   Increment = 10,
+   Suffix = " studs",
+   CurrentValue = 150,
+   Callback = function(Value)
+       arkadia_adjY = Value
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "Blob Spin Speed",
+   Range = {1, 20},
+   Increment = 1,
+   Suffix = "x",
+   CurrentValue = 2,
+   Callback = function(Value)
+       arkadia_adjSpeed = Value / 10
+   end,
+})
+
+CombatTab:CreateSlider({
+   Name = "Blob Spin Radius",
+   Range = {5, 50},
+   Increment = 1,
+   Suffix = " studs",
+   CurrentValue = 15,
+   Callback = function(Value)
+       arkadia_adjRadius = Value
+   end,
+})
+
+CombatTab:CreateToggle({
+   Name = "Arkadia Blob Spam Kick Loop",
+   CurrentValue = false,
+   Callback = function(Value)
+       arkadiaBlobKickActive = Value
+       if Value and SelectedPlayerName ~= "" then
+           task.spawn(function()
+               Arkadia_BlobSpamKickLoop(SelectedPlayerName)
+           end)
+       end
+   end,
+})
+
+CombatTab:CreateButton({
+   Name = "Blob Kill Target",
+   Callback = function()
+       if SelectedPlayerName ~= "" then
+           task.spawn(function()
+               ExecuteBlobKill(SelectedPlayerName)
+           end)
+       end
+   end,
+})
+
+CombatTab:CreateButton({
+   Name = "Kick All Players (Blobman)",
+   Callback = function()
+       task.spawn(ExecuteBlobmanKickAll)
+   end,
+})
+
+-- ================= TAB 2: GOD MODE =================
+GodTab:CreateToggle({
+   Name = "Enable God Mode (Teleport Void)",
+   CurrentValue = false,
+   Callback = function(Value)
+       if Value then
+           startGodMode()
+       else
+           stopGodMode()
+       end
+   end,
+})
+
+-- ================= TAB 3: ANTI GRAB =================
+AntiGrabTab:CreateSection("Grab Protections")
+
+AntiGrabTab:CreateToggle({
+    Name = "Anti Grab",
+    CurrentValue = false,
+    Flag = "AntiGrabFlag",
+    Callback = function(Value)
+        if Value then
+            if autoStruggleConn then autoStruggleConn:Disconnect() end
+            autoStruggleConn = RunService.Heartbeat:Connect(function()
+                local character = LocalPlayer.Character
+                if character and character:FindFirstChild("Head") then
+                    local head = character.Head
+                    if head:FindFirstChild("PartOwner") then
+                        task.spawn(function()
+                            if StruggleEvent then StruggleEvent:FireServer(LocalPlayer) end
+                            pcall(function()
+                                ReplicatedStorage.GameCorrectionEvents.StopAllVelocity:FireServer()
+                            end)
+                            for _, part in pairs(character:GetChildren()) do
+                                if part:IsA("BasePart") then part.Anchored = true end
+                            end
+                            local isHeld = LocalPlayer:FindFirstChild("IsHeld")
+                            while isHeld and isHeld.Value do task.wait() end
+                            for _, part in pairs(character:GetChildren()) do
+                                if part:IsA("BasePart") then part.Anchored = false end
+                            end
+                        end)
+                    end
+                end
+            end)
+        else
+            if autoStruggleConn then
+                autoStruggleConn:Disconnect()
+                autoStruggleConn = nil
+            end
+            local char = LocalPlayer.Character
+            if char then
+                for _, part in pairs(char:GetChildren()) do
+                    if part:IsA("BasePart") then part.Anchored = false end
+                end
+            end
+        end
+    end
+})
+
+AntiGrabTab:CreateToggle({
+    Name = "Anti Sticky",
+    CurrentValue = false,
+    Flag = "AntiStickyFlag",
+    Callback = function(Value)
+        if LocalPlayer.PlayerScripts:FindFirstChild("StickyPartsTouchDetection") then
+            LocalPlayer.PlayerScripts.StickyPartsTouchDetection.Disabled = Value
+        end
+    end
+})
+
+AntiGrabTab:CreateToggle({
+    Name = "Anti Lag",
+    CurrentValue = false,
+    Flag = "AntiLagFlag",
+    Callback = function(Value)
+        if Value then
+            local gFolder = ReplicatedStorage:FindFirstChild("GrabEvents")
+            if gFolder then
+                local create = gFolder:FindFirstChild("CreateGrabLine")
+                local extend = gFolder:FindFirstChild("ExtendGrabLine")
+                if create then create:Destroy() end
+                if extend then extend:Destroy() end
+            end
+            for _, v in ipairs(Workspace:GetDescendants()) do
+                if v:IsA("Beam") or v.Name:lower():find("line") then v:Destroy() end
+            end
+        else
+            local gFolder = ReplicatedStorage:FindFirstChild("GrabEvents")
+            if gFolder then
+                if createGrabLineCopy and not gFolder:FindFirstChild("CreateGrabLine") then
+                    createGrabLineCopy:Clone().Parent = gFolder
+                end
+                if extendGrabLineCopy and not gFolder:FindFirstChild("ExtendGrabLine") then
+                    extendGrabLineCopy:Clone().Parent = gFolder
+                end
+            end
+        end
+    end
+})
+
+-- ================= TAB 4: ANTI HAZARDS & GUCCI =================
+AntiHazardsTab:CreateSection("Environmental Protections")
+
+AntiHazardsTab:CreateToggle({
+    Name = "Anti Explosion",
+    CurrentValue = false,
+    Flag = "AntiExplodeFlag",
+    Callback = function(on)
+        if on then antiExplodeF() else antiExplodeT = false end
+    end
+})
+
+AntiHazardsTab:CreateToggle({
+    Name = "Anti Burn",
+    CurrentValue = false,
+    Flag = "AntiBurnFlag",
+    Callback = function(on)
+        if on then hookBurn(LocalPlayer.Character) elseif hookBurnConn then hookBurnConn:Disconnect() end
+    end
+})
+
+AntiHazardsTab:CreateToggle({
+    Name = "Anti Void",
+    CurrentValue = false,
+    Flag = "AntiVoidFlag",
+    Callback = function(on)
+        if on then
+            if antiVoidConn then antiVoidConn:Disconnect() end
+            antiVoidConn = RunService.Heartbeat:Connect(function()
+                local char = LocalPlayer.Character
+                if char and char.PrimaryPart then
+                    local pos = char.PrimaryPart.Position
+                    if pos.Y < VOID_THRESHOLD then
+                        local safePos = Vector3.new(pos.X, pos.Y + SAFE_HEIGHT, pos.Z)
+                        char:SetPrimaryPartCFrame(CFrame.new(safePos))
+                        char.PrimaryPart.AssemblyLinearVelocity = Vector3.zero
+                    end
+                end
+            end)
+        else
+            if antiVoidConn then
+                antiVoidConn:Disconnect()
+                antiVoidConn = nil
+            end
+        end
+    end
+})
+
+AntiHazardsTab:CreateSection("Gucci Protections")
+
+AntiHazardsTab:CreateToggle({
+    Name = "Anti Gucci (Blobman)",
+    CurrentValue = false,
+    Flag = "AutoGucciBlobmanFlag",
+    Callback = function(Value)
+        autoGucciActive = Value
+        if Value then
+            startAntiGucci()
+            notify("System", "Auto Gucci Active", 3)
+            task.spawn(function()
+                while autoGucciActive do
+                    local toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+                    local blobExists = toysFolder and toysFolder:FindFirstChild("CreatureBlobman")
+                    if not blobExists then
+                        stopAntiGucci()
+                        spawnBlobmanForGucci()
+                        notify("System", "Blobman lost, recreating...", 3)
+                        local retries = 0
+                        repeat
+                            task.wait(0.2)
+                            retries = retries + 1
+                            toysFolder = Workspace:FindFirstChild(LocalPlayer.Name .. "SpawnedInToys")
+                        until (toysFolder and toysFolder:FindFirstChild("CreatureBlobman")) or retries > 25 or not autoGucciActive
+                        if autoGucciActive and toysFolder and toysFolder:FindFirstChild("CreatureBlobman") then
+                            startAntiGucci()
+                            notify("System", "Blobman restored.", 3)
+                        end
+                    end
+                    task.wait(0.5)
+                end
+            end)
+        else
+            autoGucciActive = false
+            stopAntiGucci()
+            notify("System", "Auto Gucci Disabled.", 3)
+        end
+    end
+})
+
+AntiHazardsTab:CreateToggle({
+    Name = "Anti Gucci (Train)",
+    CurrentValue = false,
+    Flag = "AutoGucciTrainFlag",
+    Callback = function(Value)
+        autoGucciActiveTrain = Value
+        if Value then
+            startAntiGucciTrain()
+            notify("System", "Train Gucci Active", 3)
+            task.spawn(function()
+                while autoGucciActiveTrain do
+                    local trainFolder = Workspace.Map.AlwaysHereTweenedObjects
+                    local trainExists = trainFolder and trainFolder:FindFirstChild("Train")
+                    if not trainExists then
+                        stopAntiGucciTrain()
+                        notify("System", "Train lost...", 3)
+                        local retries = 0
+                        repeat
+                            task.wait(0.2)
+                            retries = retries + 1
+                            trainFolder = Workspace.Map.AlwaysHereTweenedObjects
+                        until (trainFolder and trainFolder:FindFirstChild("Train")) or retries > 25 or not autoGucciActiveTrain
+                        if autoGucciActiveTrain and trainFolder and trainFolder:FindFirstChild("Train") then
+                            startAntiGucciTrain()
+                            notify("System", "Train restored.", 3)
+                        end
+                    end
+                    task.wait(0.5)
+                end
+            end)
+        else
+            autoGucciActiveTrain = false
+            stopAntiGucciTrain()
+            notify("System", "Train Gucci Disabled.", 3)
+        end
+    end
+})
+
+-- ================= TAB 5: ANTI PAINT & BLOB =================
+AntiPaintBlobTab:CreateSection("Paint & Blob Protections")
+
+AntiPaintBlobTab:CreateToggle({
+    Name = "Anti Paint",
+    CurrentValue = false,
+    Flag = "AntiPaintFlag",
+    Callback = function(state)
+        if state then
+            deleteAllPaintParts()
+            watchNewPaintParts()
+            setTouchQuery(false)
+        else
+            restorePaintParts()
+            disconnectWatchers()
+            setTouchQuery(true)
+        end
+    end
+})
+
+AntiPaintBlobTab:CreateToggle({
+    Name = "Anti Blobman (Detector)",
+    CurrentValue = false,
+    Flag = "AntiBlobmanFlag",
+    Callback = function(on)
+        if on then antiBlob1F() else antiBlob1T = false end
+    end
+})
