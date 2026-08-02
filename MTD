@@ -1,0 +1,266 @@
+-- =====================================================================
+-- MTD VIP HUB - CUSTOM UI KEY SYSTEM
+-- =====================================================================
+
+local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
+local StarterGui = game:GetService("StarterGui")
+local CoreGui = game:GetService("CoreGui")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+
+-- Key System Configuration
+local CORRECT_KEY = "VIPBYNGUYEN"
+local CONFIG_FILE = "MTD_VIP_HUB_Key.json"
+
+local function notify(title, content, duration)
+    pcall(function()
+        StarterGui:SetCore("SendNotification", {
+            Title = title or "MTD VIP HUB",
+            Text = content or "",
+            Duration = duration or 5
+        })
+    end)
+end
+
+local function saveKey()
+    pcall(function()
+        if writefile then
+            writefile(CONFIG_FILE, HttpService:JSONEncode({Key = CORRECT_KEY}))
+        end
+    end)
+end
+
+local function checkSavedKey()
+    pcall(function()
+        if readfile and isfile and isfile(CONFIG_FILE) then
+            local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
+            if data and data.Key == CORRECT_KEY then
+                return true
+            end
+        end
+    end)
+    return false
+end
+
+-- Hàm khởi chạy Script chính từ GitHub của bạn
+local function LoadMainHub()
+    pcall(function()
+        task.spawn(function()
+            loadstring(game:HttpGet('https://raw.githubusercontent.com/khang2012191-debug/Key/refs/heads/main/MTD'))()
+        end)
+    end)
+
+    notify("MTD VIP HUB", "Xác thực thành công! Đã chạy script chính.", 3)
+end
+
+-- Hiệu ứng Intro: Phông nền đen, chữ "Aicho🤣🤣🤣" cầu vồng ở giữa, "by Nguyen•Khang" góc phải trên, chém liềm ở giây 1, tan biến sau 2s
+local function PlayRainbowIntro(onFinished)
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "MTD_RainbowIntro"
+    screenGui.IgnoreGuiInset = true
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    
+    pcall(function()
+        screenGui.Parent = CoreGui
+    end)
+    if not screenGui.Parent then
+        screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    local bg = Instance.new("Frame")
+    bg.Size = UDim2.new(1, 0, 1, 0)
+    bg.Position = UDim2.new(0, 0, 0, 0)
+    bg.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    bg.BackgroundTransparency = 0
+    bg.BorderSizePixel = 0
+    bg.Parent = screenGui
+
+    local titleLabel = Instance.new("TextLabel")
+    titleLabel.Size = UDim2.new(0, 500, 0, 80)
+    titleLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+    titleLabel.Position = UDim2.new(0.5, 0, 0.5, 0)
+    titleLabel.BackgroundTransparency = 1
+    titleLabel.Font = Enum.Font.GothamBold
+    titleLabel.Text = "Aicho🤣🤣🤣"
+    titleLabel.TextSize = 46
+    titleLabel.TextXAlignment = Enum.TextXAlignment.Center
+    titleLabel.TextYAlignment = Enum.TextYAlignment.Center
+    titleLabel.TextTransparency = 0
+    titleLabel.Parent = screenGui
+
+    local subLabel = Instance.new("TextLabel")
+    subLabel.Size = UDim2.new(0, 200, 0, 30)
+    subLabel.Position = UDim2.new(1, -220, 0, 15)
+    subLabel.BackgroundTransparency = 1
+    subLabel.Font = Enum.Font.GothamMedium
+    subLabel.Text = "by Nguyen•Khang"
+    subLabel.TextColor3 = Color3.fromRGB(200, 160, 255)
+    subLabel.TextSize = 13
+    subLabel.TextXAlignment = Enum.TextXAlignment.Right
+    subLabel.TextTransparency = 0
+    subLabel.Parent = screenGui
+
+    local rainbowConn
+    local hue = 0
+    rainbowConn = RunService.RenderStepped:Connect(function(dt)
+        hue = (hue + dt * 0.5) % 1
+        titleLabel.TextColor3 = Color3.fromHSV(hue, 1, 1)
+    end)
+
+    task.delay(1.0, function()
+        if not titleLabel or not titleLabel.Parent then return end
+        
+        local slash = Instance.new("Frame")
+        slash.Size = UDim2.new(0, 0, 0, 6)
+        slash.AnchorPoint = Vector2.new(0.5, 0.5)
+        slash.Position = UDim2.new(0.5, 0, 0.5, 0)
+        slash.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        slash.BorderSizePixel = 0
+        slash.Parent = screenGui
+
+        local uiCorner = Instance.new("UICorner")
+        uiCorner.CornerRadius = UDim.new(1, 0)
+        uiCorner.Parent = slash
+
+        local tweenInfo = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        
+        TweenService:Create(slash, tweenInfo, {
+            Size = UDim2.new(0, 500, 0, 10),
+            BackgroundTransparency = 0.2
+        }):Play()
+
+        task.delay(0.3, function()
+            if slash and slash.Parent then
+                TweenService:Create(slash, TweenInfo.new(0.2), {BackgroundTransparency = 1}):Play()
+                task.wait(0.2)
+                slash:Destroy()
+            end
+        end)
+    end)
+
+    task.delay(2.0, function()
+        if rainbowConn then rainbowConn:Disconnect() end
+
+        local fadeInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        
+        TweenService:Create(bg, fadeInfo, {BackgroundTransparency = 1}):Play()
+        TweenService:Create(titleLabel, fadeInfo, {TextTransparency = 1}):Play()
+        TweenService:Create(subLabel, fadeInfo, {TextTransparency = 1}):Play()
+        
+        task.wait(0.5)
+        screenGui:Destroy()
+
+        if onFinished then
+            onFinished()
+        end
+    end)
+end
+
+-- Tự tạo bảng nhập Key chuẩn bằng UI độc lập
+local function CreateCustomKeyUI()
+    local screenGui = Instance.new("ScreenGui")
+    screenGui.Name = "MTD_KeySystemGui"
+    screenGui.IgnoreGuiInset = true
+    screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    
+    pcall(function()
+        screenGui.Parent = CoreGui
+    end)
+    if not screenGui.Parent then
+        screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+    end
+
+    local overlay = Instance.new("Frame")
+    overlay.Size = UDim2.new(1, 0, 1, 0)
+    overlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    overlay.BackgroundTransparency = 0.5
+    overlay.Parent = screenGui
+
+    local mainFrame = Instance.new("Frame")
+    mainFrame.Size = UDim2.new(0, 360, 0, 210)
+    mainFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    mainFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+    mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+    mainFrame.BorderSizePixel = 0
+    mainFrame.Parent = screenGui
+
+    local uiCorner = Instance.new("UICorner")
+    uiCorner.CornerRadius = UDim.new(0, 10)
+    uiCorner.Parent = mainFrame
+
+    local uiStroke = Instance.new("UIStroke")
+    uiStroke.Color = Color3.fromRGB(150, 80, 255)
+    uiStroke.Thickness = 2
+    uiStroke.Parent = mainFrame
+
+    local title = Instance.new("TextLabel")
+    title.Size = UDim2.new(1, 0, 0, 50)
+    title.BackgroundTransparency = 1
+    title.Font = Enum.Font.GothamBold
+    title.Text = "MTD VIP HUB - Key System"
+    title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    title.TextSize = 18
+    title.Parent = mainFrame
+
+    local textBoxBg = Instance.new("Frame")
+    textBoxBg.Size = UDim2.new(0, 310, 0, 45)
+    textBoxBg.Position = UDim2.new(0.5, -155, 0, 65)
+    textBoxBg.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+    textBoxBg.Parent = mainFrame
+
+    local boxCorner = Instance.new("UICorner")
+    boxCorner.CornerRadius = UDim.new(0, 6)
+    boxCorner.Parent = textBoxBg
+
+    local textBox = Instance.new("TextBox")
+    textBox.Size = UDim2.new(1, -20, 1, 0)
+    textBox.Position = UDim2.new(0, 10, 0, 0)
+    textBox.BackgroundTransparency = 1
+    textBox.Font = Enum.Font.Gotham
+    textBox.PlaceholderText = "Nhập Key (CAY🤣✌️)..."
+    textBox.Text = ""
+    textBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    textBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 150)
+    textBox.TextSize = 14
+    textBox.ClearTextOnFocus = false
+    textBox.Parent = textBoxBg
+
+    local verifyBtn = Instance.new("TextButton")
+    verifyBtn.Size = UDim2.new(0, 310, 0, 45)
+    verifyBtn.Position = UDim2.new(0.5, -155, 0, 125)
+    verifyBtn.BackgroundColor3 = Color3.fromRGB(130, 50, 230)
+    verifyBtn.Font = Enum.Font.GothamBold
+    verifyBtn.Text = "XÁC NHẬN KEY"
+    verifyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    verifyBtn.TextSize = 15
+    verifyBtn.Parent = mainFrame
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 6)
+    btnCorner.Parent = verifyBtn
+
+    verifyBtn.MouseButton1Click:Connect(function()
+        if textBox.Text == CORRECT_KEY then
+            saveKey()
+            screenGui:Destroy()
+            PlayRainbowIntro(function()
+                LoadMainHub()
+            end)
+        else
+            notify("MTD VIP HUB", "Key không chính xác! Vui lòng thử lại.", 3)
+            textBox.Text = ""
+        end
+    end)
+end
+
+if checkSavedKey() then
+    notify("MTD VIP HUB", "Đã tìm thấy key lưu sẵn! Khởi chạy hệ thống...", 3)
+    PlayRainbowIntro(function()
+        LoadMainHub()
+    end)
+else
+    CreateCustomKeyUI()
+end
